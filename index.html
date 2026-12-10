@@ -15,7 +15,9 @@
             background-color: #2c3e50;
             font-family: 'Arial', sans-serif;
             color: #ecf0f1;
-            touch-action: none; /* Prevent page scroll on touch for game area */
+            padding: 10px 0;
+            box-sizing: border-box;
+            min-height: 100dvh;
         }
         #gameContainer {
             position: relative;
@@ -25,7 +27,8 @@
         }
         #gameCanvas {
             display: block; /* Removes extra space below canvas */
-            /* background-color: #1a252f; Removed, set on container */
+            height: auto;
+            touch-action: none;
         }
         #uiContainer {
             margin-top: 20px;
@@ -46,7 +49,8 @@
             transition: background-color 0.3s;
             user-select: none; /* Prevent text selection on rapid clicks */
         }
-        button:hover, button:focus {
+        button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+        button:hover {
             background-color: #2980b9;
             outline: none;
         }
@@ -111,7 +115,7 @@
 <body>
     <div id="gameContainer">
         <canvas id="gameCanvas"></canvas>
-        <div id="messageOverlay">
+        <div id="messageOverlay" role="status" aria-live="polite">
             <p id="mainMessage"></p>
             <p id="subMessage" style="font-size: 0.6em;"></p>
         </div>
@@ -173,7 +177,8 @@
         let dx, dy; // Current direction of movement
         let pendingDx, pendingDy; // Next direction, to avoid self-collision on rapid input
         let score;
-        let highScore = parseInt(localStorage.getItem('SnakkyyyHighScore') || '0');
+        let highScore = 0;
+        try { highScore = Math.max(0, Number.parseInt(localStorage.getItem('SnakkyyyHighScore'), 10) || 0); } catch { /* Storage may be disabled. */ }
         let gameLoopInterval;
         let currentSpeedMs;
         let isGameOver;
@@ -192,7 +197,7 @@
                     return;
                 }
             }
-            if (!audioCtx) return;
+            if (!audioCtx || audioCtx.state !== 'running') return;
 
             const oscillator = audioCtx.createOscillator();
             const gainNode = audioCtx.createGain();
@@ -228,20 +233,20 @@
 
         // --- Canvas & Game Setup ---
         function resizeCanvas() {
-            const maxWidth = window.innerWidth * 0.9;
-            const maxHeight = window.innerHeight * 0.6; // Adjusted for more game area visibility
-            
-            let canvasWidth = Math.floor(maxWidth / GRID_SIZE) * GRID_SIZE;
-            let canvasHeight = Math.floor(maxHeight / GRID_SIZE) * GRID_SIZE;
+            const maxWidth = window.innerWidth * 0.94;
+            const maxHeight = window.innerHeight * 0.54;
+            const width = Math.max(GRID_SIZE * MIN_CANVAS_TILE_WIDTH, Math.floor(maxWidth / GRID_SIZE) * GRID_SIZE);
+            const height = Math.max(GRID_SIZE * MIN_CANVAS_TILE_HEIGHT, Math.floor(maxHeight / GRID_SIZE) * GRID_SIZE);
+            canvas.width = width;
+            canvas.height = height;
+            tileCountX = width / GRID_SIZE;
+            tileCountY = height / GRID_SIZE;
+            fitCanvas();
+        }
 
-            canvasWidth = Math.max(canvasWidth, GRID_SIZE * MIN_CANVAS_TILE_WIDTH);
-            canvasHeight = Math.max(canvasHeight, GRID_SIZE * MIN_CANVAS_TILE_HEIGHT);
-            
-            canvas.width = canvasWidth;
-            canvas.height = canvasHeight;
-            
-            tileCountX = canvas.width / GRID_SIZE;
-            tileCountY = canvas.height / GRID_SIZE;
+        function fitCanvas() {
+            const scale = Math.min(1, window.innerWidth * 0.94 / canvas.width, window.innerHeight * 0.54 / canvas.height);
+            canvas.style.width = Math.floor(canvas.width * scale) + 'px';
         }
 
         function getRainbowColor(index, totalLength = 10) {
@@ -271,10 +276,19 @@
             updateScoreBoard();
             updateHighScoreBoard();
             hideMessage();
-            placeFood();
-            placeObstacles();
             goldenApple = null;
+            food = null;
             if (goldenAppleTimer) clearTimeout(goldenAppleTimer);
+            goldenAppleTimer = null;
+            placeObstacles();
+            placeFood();
+            draw();
+
+            try {
+                const Audio = window.AudioContext || window.webkitAudioContext;
+                if (!audioCtx && Audio) audioCtx = new Audio();
+                if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
+            } catch { /* Sound is optional. */ }
 
             if (gameLoopInterval) clearInterval(gameLoopInterval);
             gameLoopInterval = setInterval(gameLoop, currentSpeedMs);
@@ -288,43 +302,32 @@
                    (checkGoldenApple && goldenApple && goldenApple.x === x && goldenApple.y === y);
         }
 
+        function freeCell(reserved = null) {
+            const choices = [];
+            for (let y = 0; y < tileCountY; y++) {
+                for (let x = 0; x < tileCountX; x++) {
+                    if (!isPositionOccupied(x, y) && (reserved?.x !== x || reserved?.y !== y)) {
+                        choices.push({ x, y });
+                    }
+                }
+            }
+            return choices.length ? choices[Math.floor(Math.random() * choices.length)] : null;
+        }
+
         function placeFood() {
-            let newFoodPosition;
-            do {
-                newFoodPosition = {
-                    x: Math.floor(Math.random() * tileCountX),
-                    y: Math.floor(Math.random() * tileCountY)
-                };
-            } while (isPositionOccupied(newFoodPosition.x, newFoodPosition.y) || 
-                     (food && newFoodPosition.x === food.x && newFoodPosition.y === food.y)); // Avoid placing on current food
-            food = newFoodPosition;
+            food = freeCell();
         }
 
         function placeGoldenApple() {
             if (goldenApple) return;
-            let newGoldenApplePosition;
-            let attempts = 0;
-            const maxAttempts = tileCountX * tileCountY / 2; // Failsafe
+            goldenApple = freeCell(food);
+            if (!goldenApple) return;
 
-            do {
-                newGoldenApplePosition = {
-                    x: Math.floor(Math.random() * tileCountX),
-                    y: Math.floor(Math.random() * tileCountY)
-                };
-                attempts++;
-                if (attempts > maxAttempts) {
-                    console.warn("Could not place golden apple, area too crowded.");
-                    return; 
-                }
-            } while (isPositionOccupied(newGoldenApplePosition.x, newGoldenApplePosition.y, false) || // Don't check against itself
-                     (food && food.x === newGoldenApplePosition.x && food.y === newGoldenApplePosition.y));
-            
-            goldenApple = newGoldenApplePosition;
-            
             if (goldenAppleTimer) clearTimeout(goldenAppleTimer);
             goldenAppleTimer = setTimeout(() => {
                 goldenApple = null;
                 goldenAppleTimer = null;
+                if (gameStarted && !food) placeFood();
             }, GOLDEN_APPLE_DURATION_MS);
         }
         
@@ -364,72 +367,51 @@
         }
 
         function update() {
-            // Apply pending direction change
             dx = pendingDx;
             dy = pendingDy;
-
-            const head = { x: snake[0].x + dx, y: snake[0].y + dy, color: getRainbowColor(0, snake.length + 1) };
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+            const ateFood = food?.x === head.x && food?.y === head.y;
+            const ateGolden = goldenApple?.x === head.x && goldenApple?.y === head.y;
+            const grows = ateFood || ateGolden;
+            const body = grows ? snake : snake.slice(0, -1);
+            if (head.x < 0 || head.x >= tileCountX || head.y < 0 || head.y >= tileCountY ||
+                body.some(s => s.x === head.x && s.y === head.y) ||
+                obstacles.some(o => o.x === head.x && o.y === head.y)) {
+                gameOver();
+                return;
+            }
             snake.unshift(head);
+            if (!grows) snake.pop();
+            snake.forEach((segment, i) => { segment.color = getRainbowColor(i, snake.length); });
+            if (!grows) return;
 
-            for (let i = 1; i < snake.length; i++) {
-                snake[i].color = getRainbowColor(i, snake.length);
-            }
-
-            // Wall collision
-            if (head.x < 0 || head.x >= tileCountX || head.y < 0 || head.y >= tileCountY) {
-                gameOver(); return;
-            }
-            // Self collision
-            for (let i = 1; i < snake.length; i++) {
-                if (head.x === snake[i].x && head.y === snake[i].y) {
-                    gameOver(); return;
-                }
-            }
-            // Obstacle collision
-            if (obstacles.some(obs => obs.x === head.x && obs.y === head.y)) {
-                gameOver(); return;
-            }
-
-            let ateFoodThisTurn = false;
-            // Food consumption
-            if (head.x === food.x && head.y === food.y) {
-                score++;
-                ateFoodThisTurn = true;
-                playSound('eat');
-                placeFood();
-                updateScoreBoard();
-                if (score > highScore) {
-                    highScore = score;
-                    localStorage.setItem('SnakkyyyHighScore', highScore.toString());
-                    updateHighScoreBoard();
-                }
-                if (Math.random() < GOLDEN_APPLE_CHANCE && !goldenApple) {
-                    placeGoldenApple();
-                }
-                if (score > 0 && score % SPEED_INCREMENT_SCORE_THRESHOLD === 0 && currentSpeedMs > 50) {
-                    currentSpeedMs = Math.max(50, currentSpeedMs * SPEED_INCREMENT_FACTOR);
-                    clearInterval(gameLoopInterval);
-                    gameLoopInterval = setInterval(gameLoop, currentSpeedMs);
-                }
-            }
-            
-            // Golden apple consumption
-            if (goldenApple && head.x === goldenApple.x && head.y === goldenApple.y) {
-                score += GOLDEN_APPLE_POINTS;
-                ateFoodThisTurn = true; // Snake grows
-                playSound('goldenEat');
+            const oldScore = score;
+            score += ateGolden ? GOLDEN_APPLE_POINTS : 1;
+            playSound(ateGolden ? 'goldenEat' : 'eat');
+            if (ateGolden) {
                 goldenApple = null;
-                if (goldenAppleTimer) clearTimeout(goldenAppleTimer);
-                updateScoreBoard();
-                 if (score > highScore) {
-                    highScore = score;
-                    localStorage.setItem('SnakkyyyHighScore', highScore.toString());
-                    updateHighScoreBoard();
-                }
+                clearTimeout(goldenAppleTimer);
+                goldenAppleTimer = null;
             }
-
-            if (!ateFoodThisTurn) {
-                snake.pop();
+            if (ateFood) placeFood();
+            if (ateFood && food && Math.random() < GOLDEN_APPLE_CHANCE) placeGoldenApple();
+            if (!food && !goldenApple) placeFood();
+            updateScoreBoard();
+            if (score > highScore) {
+                highScore = score;
+                try { localStorage.setItem('SnakkyyyHighScore', String(highScore)); } catch { /* Optional. */ }
+                updateHighScoreBoard();
+            }
+            if (!food && !goldenApple) {
+                gameOver(true);
+                return;
+            }
+            const speedSteps = Math.floor(score / SPEED_INCREMENT_SCORE_THRESHOLD) -
+                Math.floor(oldScore / SPEED_INCREMENT_SCORE_THRESHOLD);
+            if (speedSteps > 0 && currentSpeedMs > 50) {
+                currentSpeedMs = Math.max(50, currentSpeedMs * SPEED_INCREMENT_FACTOR ** speedSteps);
+                clearInterval(gameLoopInterval);
+                gameLoopInterval = setInterval(gameLoop, currentSpeedMs);
             }
         }
 
@@ -481,15 +463,17 @@
                 }
             });
 
-            // Draw food
-            ctx.fillStyle = '#e74c3c'; // Red for food
-            ctx.beginPath();
-            ctx.arc(food.x * GRID_SIZE + GRID_SIZE / 2, food.y * GRID_SIZE + GRID_SIZE / 2, GRID_SIZE / 2 - 2, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#c0392b'; // Darker red shadow/highlight
-            ctx.beginPath();
-            ctx.arc(food.x * GRID_SIZE + GRID_SIZE * 0.6, food.y * GRID_SIZE + GRID_SIZE * 0.4, GRID_SIZE / 4, 0, Math.PI * 2);
-            ctx.fill();
+            if (food) {
+                // Draw food
+                ctx.fillStyle = '#e74c3c'; // Red for food
+                ctx.beginPath();
+                ctx.arc(food.x * GRID_SIZE + GRID_SIZE / 2, food.y * GRID_SIZE + GRID_SIZE / 2, GRID_SIZE / 2 - 2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#c0392b'; // Darker red shadow/highlight
+                ctx.beginPath();
+                ctx.arc(food.x * GRID_SIZE + GRID_SIZE * 0.6, food.y * GRID_SIZE + GRID_SIZE * 0.4, GRID_SIZE / 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
 
             // Draw golden apple
             if (goldenApple) {
@@ -515,12 +499,14 @@
             highScoreBoard.textContent = `High Score: ${highScore}`;
         }
 
-        function gameOver() {
+        function gameOver(won = false) {
             isGameOver = true;
             gameStarted = false; // Game session ended
-            playSound('gameOver');
+            if (!won) playSound('gameOver');
             clearInterval(gameLoopInterval);
-            showMessage("Game Over!", `Your Score: ${score}. Press Start to play again.`);
+            clearTimeout(goldenAppleTimer);
+            goldenAppleTimer = null;
+            showMessage(won ? "You filled the board!" : "Game Over!", `Your Score: ${score}. Press Start to play again.`);
             startPauseButton.textContent = "Restart Game";
         }
 
@@ -565,6 +551,10 @@
 
         document.addEventListener('keydown', e => {
             const key = e.key.toLowerCase();
+            if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+            if ((key === 'enter' || key === ' ') && e.target instanceof HTMLButtonElement) return;
+            if ((gameStarted && key.startsWith('arrow')) || key === ' ' || key === 'enter') e.preventDefault();
+            if (e.repeat && ['p', ' ', 'enter'].includes(key)) return;
 
             if (!gameStarted || isGameOver) { // If game is not running or is over
                 if (key === 'enter' || key === ' ') {
@@ -647,36 +637,7 @@
             });
         });
 
-        window.addEventListener('resize', () => {
-            const wasPaused = isPaused; // Store paused state
-            const wasGameOver = isGameOver;
-            const wasGameStarted = gameStarted;
-
-            if (gameStarted && !isGameOver && !isPaused) { // If game is actively running
-                isPaused = true; // Pause the game
-                // No need to clear interval, as gameLoop checks isPaused
-            }
-            
-            resizeCanvas(); // Resize the canvas elements
-
-            if (wasGameStarted && !wasGameOver) { // If a game was in progress (running or paused)
-                draw(); // Redraw the current game state (snake, food etc.)
-                if (!wasPaused) { // If it was running, now it's paused due to resize
-                    showMessage("Game Resized & Paused", "Press Resume or P");
-                    startPauseButton.textContent = "Resume";
-                } else { // If it was already paused
-                    showMessage("Paused", "Game Resized. Press Resume or P");
-                    startPauseButton.textContent = "Resume";
-                }
-            } else if (wasGameOver) {
-                draw(); // Redraw the game over state
-                showMessage("Game Over!", `Your Score: ${score}. Press Start to play again.`);
-            } else { // Game hadn't started or was already over and reset
-                ctx.fillStyle = '#1a252f';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-                showMessage("Snakkyyy Game", "Press Start Game or Enter/Space");
-            }
-        });
+        window.addEventListener('resize', fitCanvas);
 
         // --- Initial Page Load Setup ---
         updateHighScoreBoard();
