@@ -5,135 +5,57 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Snakkyyy Game</title>
     <style>
-        body {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-            margin: 0;
-            background-color: #2c3e50;
-            font-family: 'Arial', sans-serif;
-            color: #ecf0f1;
-            padding: 10px 0;
-            box-sizing: border-box;
-            min-height: 100dvh;
-        }
-        #gameContainer {
-            position: relative;
-            border: 5px solid #3498db;
-            box-shadow: 0 0 20px rgba(52, 152, 219, 0.7);
-            background-color: #1a252f; /* Moved from canvas for border to cover edge */
-        }
-        #gameCanvas {
-            display: block; /* Removes extra space below canvas */
-            height: auto;
-            touch-action: none;
-        }
-        #uiContainer {
-            margin-top: 20px;
-            text-align: center;
-        }
-        #scoreBoard, #highScoreBoard {
-            font-size: 1.5em;
-            margin-bottom: 10px;
-        }
-        button {
-            padding: 10px 20px;
-            font-size: 1em;
-            color: white;
-            background-color: #3498db;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            transition: background-color 0.3s;
-            user-select: none; /* Prevent text selection on rapid clicks */
-        }
-        button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-        button:hover {
-            background-color: #2980b9;
-            outline: none;
-        }
-        #messageOverlay {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.75); /* Slightly darker overlay */
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            font-size: 2em;
-            text-align: center;
-            visibility: hidden; /* Initially hidden */
-            opacity: 0;
-            transition: opacity 0.4s, visibility 0s linear 0.4s; /* Ensure visibility changes after opacity */
-            z-index: 10;
-        }
-        #messageOverlay.visible {
-            visibility: visible;
-            opacity: 1;
-            transition: opacity 0.4s;
-        }
-        #messageOverlay p {
-            margin: 10px;
-        }
-        .touch-controls {
-            display: none; /* Hidden by default, shown on touch devices */
-            margin-top: 15px;
-            user-select: none;
-        }
-        .touch-controls button {
-            width: 60px;
-            height: 60px;
-            margin: 5px;
-            font-size: 1.5em;
-            background-color: #e67e22;
-        }
-        .touch-controls button:hover, .touch-controls button:focus {
-            background-color: #d35400;
-        }
-
-        @media (pointer: coarse) { /* Show touch controls on touch-enabled devices */
-            .touch-controls {
-                display: grid;
-                grid-template-columns: repeat(3, 1fr);
-                grid-template-rows: repeat(2, 1fr);
-                gap: 5px;
-                width: 200px; /* approx 3*60 + 2*5 + 2*5 */
-            }
-            .touch-controls .up { grid-column: 2; grid-row: 1; }
-            .touch-controls .left { grid-column: 1; grid-row: 2; }
-            .touch-controls .down { grid-column: 2; grid-row: 2; }
-            .touch-controls .right { grid-column: 3; grid-row: 2; }
-        }
-    </style>
+        :root{color-scheme:dark;--ink:#f5f5f6;--muted:#a6adb0;--canvas:#151b1a;--line:#333a36;--acid:#d7f981}
+        *{box-sizing:border-box}
+        body{background:radial-gradient(ellipse at 50% 2%,#252e26 0%,#151916 49%,#0f1210 100%);color:var(--ink);font:15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;justify-content:flex-start;padding:clamp(22px,6vh,64px) 12px 24px}
+        .arcade{width:min(100%,840px);display:grid;justify-items:center;gap:16px}
+        .mast{width:100%;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:0 2px}
+        .series{color:var(--acid);font-size:10px;letter-spacing:.16em;font-weight:700;text-transform:uppercase}
+        h1{margin:3px 0 0;font-size:clamp(27px,4vw,42px);line-height:.99;letter-spacing:-.051em;font-weight:780}
+        #uiContainer{width:100%;margin:0;display:flex;align-items:center;justify-content:space-between;gap:10px}
+        .scores{display:flex;gap:6px}
+        #scoreBoard,#highScoreBoard{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);font-weight:650;background:#222923;border:1px solid var(--line);border-radius:99px;margin:0;padding:7px 10px;white-space:nowrap}
+        #gameContainer{border:1px solid #424d43;border-radius:23px;overflow:hidden;background-color:var(--canvas);box-shadow:0 20px 55px #0006;width:max-content;max-width:100%}
+        #gameCanvas{background-color:var(--canvas);max-width:100%}
+        #messageOverlay{padding:12px;background:radial-gradient(ellipse at 50% 38%,#252e29 0%,#1b221e 60%,#131916 100%)}
+        #messageOverlay p{margin:0} #messageOverlay #mainMessage{font-size:clamp(29px,6vw,63px);line-height:1;letter-spacing:-.06em;font-weight:790}
+        #messageOverlay #subMessage{font-size:clamp(12px,2vw,15px);line-height:1.55;color:#c0c9c2;margin-top:14px;max-width:34ch}
+        .cover-mark{display:grid;grid-template:repeat(3,12px)/repeat(5,12px);gap:3px;margin:0 0 22px}
+        .cover-mark b{border-radius:3px;background:var(--acid);display:block}
+        .cover-mark b:nth-child(1){grid-area:2/1}.cover-mark b:nth-child(2){grid-area:2/2}.cover-mark b:nth-child(3){grid-area:2/3}.cover-mark b:nth-child(4){grid-area:1/3}.cover-mark b:nth-child(5){grid-area:1/4}.cover-mark b:nth-child(6){grid-area:3/5;background:#ffc068}
+        button{min-height:44px;border-radius:12px;padding:0 15px;color:#142009;background:var(--acid);font:700 13px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+        button:hover{background:#e6ffaa}
+        button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+        .touch-controls{margin:0;display:none;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px);gap:4px;width:auto}
+        .touch-controls button{background:#29332b;color:var(--ink);margin:0;width:48px;height:48px;padding:0;font-size:18px;border:1px solid var(--line)}
+        .touch-controls button:hover,.touch-controls button:focus{background:#37463a}
+        .touch-controls .up{grid-area:1/2}.touch-controls .left{grid-area:2/1}.touch-controls .down{grid-area:2/2}.touch-controls .right{grid-area:2/3}
+        .controls-note{margin:0;text-align:center;font-size:12px;color:var(--muted);line-height:1.5}.touch-hint{display:none}
+        @media(max-width:490px),(pointer:coarse){.touch-controls{display:grid}.key-hint{display:none}.touch-hint{display:inline}}
+        @media(max-width:370px){.series{font-size:9px}#scoreBoard,#highScoreBoard{padding:6px 8px}.mast{align-items:center}.mast h1{font-size:27px}}
+        @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+</style>
 </head>
 <body>
-    <div id="gameContainer">
-        <canvas id="gameCanvas"></canvas>
+    <main class="arcade">
+      <header class="mast"><div><div class="series">The Pocket Arcade</div><h1>Snakky</h1></div>
+        <div class="scores" aria-label="Scoreboard"><div id="scoreBoard">Score: 0</div><div id="highScoreBoard">High Score: 0</div></div>
+      </header>
+      <div id="gameContainer">
+        <canvas id="gameCanvas" aria-label="Snakky game board"></canvas>
         <div id="messageOverlay" role="status" aria-live="polite">
-            <p id="mainMessage"></p>
-            <p id="subMessage" style="font-size: 0.6em;"></p>
+          <div class="cover-mark" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b></div>
+          <p id="mainMessage"></p><p id="subMessage"></p>
         </div>
-    </div>
-
-    <div id="uiContainer">
-        <div id="scoreBoard">Score: 0</div>
-        <div id="highScoreBoard">High Score: 0</div>
-        <button id="startPauseButton">Start Game</button>
-        <p style="font-size: 0.8em; margin-top: 15px;">Use Arrow Keys or WASD to move. 'P' to Pause/Resume.</p>
-    </div>
-
-    <div class="touch-controls">
+      </div>
+      <div id="uiContainer"><p class="controls-note"><span class="key-hint">Arrow keys or WASD to steer · P to pause</span><span class="touch-hint">Swipe or use the arrows to steer</span></p><button id="startPauseButton" type="button">Start Game</button></div>
+      <div class="touch-controls" role="group" aria-label="Direction controls">
         <button class="up" data-direction="up" aria-label="Move Up">↑</button>
         <button class="left" data-direction="left" aria-label="Move Left">←</button>
         <button class="down" data-direction="down" aria-label="Move Down">↓</button>
         <button class="right" data-direction="right" aria-label="Move Right">→</button>
-    </div>
+      </div>
+    </main>
 
     <script>
         // --- DOM Elements ---
@@ -233,7 +155,7 @@
 
         // --- Canvas & Game Setup ---
         function resizeCanvas() {
-            const maxWidth = window.innerWidth * 0.94;
+            const maxWidth = Math.min(838, window.innerWidth - 26);
             const maxHeight = window.innerHeight * 0.54;
             const width = Math.max(GRID_SIZE * MIN_CANVAS_TILE_WIDTH, Math.floor(maxWidth / GRID_SIZE) * GRID_SIZE);
             const height = Math.max(GRID_SIZE * MIN_CANVAS_TILE_HEIGHT, Math.floor(maxHeight / GRID_SIZE) * GRID_SIZE);
@@ -245,7 +167,7 @@
         }
 
         function fitCanvas() {
-            const scale = Math.min(1, window.innerWidth * 0.94 / canvas.width, window.innerHeight * 0.54 / canvas.height);
+            const scale = Math.min(1, Math.min(838, window.innerWidth - 26) / canvas.width, window.innerHeight * 0.54 / canvas.height);
             canvas.style.width = Math.floor(canvas.width * scale) + 'px';
         }
 
@@ -416,8 +338,13 @@
         }
 
         function draw() {
-            ctx.fillStyle = '#1a252f'; // Canvas Background
+            ctx.fillStyle = '#151b1a'; // Canvas Background
             ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // A quiet grid makes the next turn readable without distracting from the snake.
+            ctx.fillStyle = "#232b25";
+            for (let y=GRID_SIZE; y<canvas.height; y+=GRID_SIZE) ctx.fillRect(0,y,canvas.width,1);
+            for (let x=GRID_SIZE; x<canvas.width; x+=GRID_SIZE) ctx.fillRect(x,0,1,canvas.height);
 
             // Draw obstacles
             obstacles.forEach(obs => {
@@ -642,7 +569,7 @@
         // --- Initial Page Load Setup ---
         updateHighScoreBoard();
         resizeCanvas();
-        showMessage("Snakkyyy Game", "Press Start Game or Enter/Space");
+        showMessage("Make every turn count.", "Eat apples, grow your tail, and take the tightest turns you can.");
     </script>
 </body>
 </html>
